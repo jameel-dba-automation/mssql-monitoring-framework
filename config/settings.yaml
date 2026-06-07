@@ -1,0 +1,104 @@
+# =============================================================================
+# SQL Server Monitoring Framework — Master Configuration
+# =============================================================================
+# Edit this file to match your environment.
+# All thresholds and server inventory are driven from here.
+# =============================================================================
+
+framework:
+  name: "SQL Server Monitoring Framework"
+  version: "1.0.0"
+  timezone: "UTC"
+  report_retention_days: 30
+  parallel_workers: 8
+  query_timeout_seconds: 60
+  connection_timeout_seconds: 15
+  connection_retries: 2
+  retry_delay_seconds: 5
+
+# =============================================================================
+# THRESHOLDS
+# =============================================================================
+
+thresholds:
+
+  backup:
+    full_backup_max_age_hours: 24       # RED if last full backup older than this
+
+  disk:
+    green_min_free_pct: 20              # > 20% free = GREEN
+    amber_min_free_pct: 10              # 10–20% = AMBER,  < 10% = RED
+
+  checkdb:
+    green_max_age_days: 7               # Within 7 days = GREEN
+    amber_max_age_days: 14              # 7–14 days = AMBER, > 14 days = RED
+
+  log_shipping:
+    green_max_lag_minutes: 60           # <= 60 min = GREEN
+    amber_max_lag_minutes: 120          # 60–120 min = AMBER, > 120 min = RED
+
+  ag:
+    green_max_lag_minutes: 5            # <= 5 min = GREEN
+    amber_max_lag_minutes: 15           # 5–15 min = AMBER, > 15 min = RED
+    green_max_redo_queue_mb: 100
+    amber_max_redo_queue_mb: 500
+
+# =============================================================================
+# SERVER INVENTORY
+# =============================================================================
+# server_type: standalone | ag_primary | ag_secondary | log_shipping
+# auth:        windows (Trusted_Connection) | sql (UID/PWD)
+# enabled:     set to true once you have filled in the real host details
+# =============================================================================
+
+servers:
+
+  - name: "sample1"
+    host: "sample1"
+    port: 1433
+    instance: ""
+    server_type: "standalone"
+    environment: "PROD"
+    auth: "windows"
+    username: ""
+    password: ""
+    enabled: true                      # ← set true after configuring host
+    tags: ["production"]
+
+  - name: "sample2"
+    host: "sample2"
+    port: 1433
+    instance: ""
+    server_type: "ag_primary"
+    environment: "PROD"
+    auth: "windows"
+    username: ""
+    password: ""
+    enabled: true
+    ag_name: "AG_PROD"
+    tags: ["production", "ag"]
+
+  
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+
+logging:
+  level: "INFO"                         # DEBUG | INFO | WARNING | ERROR
+  log_to_file: true
+  log_to_console: true
+  max_log_size_mb: 50
+  backup_log_count: 7
+
+# =============================================================================
+# REPORTS
+# =============================================================================
+
+reports:
+  output_base_dir: "reports"
+  management_filename: "management_dashboard.html"
+  dba_filename: "dba_dashboard.html"
+  embed_css: true
+  company_name: "Your Company Name"
+  logo_text: "SQL Monitor"

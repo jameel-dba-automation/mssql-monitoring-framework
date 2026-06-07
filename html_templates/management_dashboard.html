@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ company_name }} — SQL Monitor | Management Dashboard</title>
+<style>
+/* ===== RESET & BASE ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --green:  #16a34a; --green-bg:  #f0fdf4; --green-bd:  #bbf7d0;
+  --amber:  #d97706; --amber-bg:  #fffbeb; --amber-bd:  #fde68a;
+  --red:    #dc2626; --red-bg:    #fef2f2; --red-bd:    #fecaca;
+  --grey:   #6b7280; --grey-bg:   #f9fafb; --grey-bd:   #e5e7eb;
+  --primary: #1e3a5f; --primary-light: #2d5282;
+  --surface: #ffffff; --bg: #f1f5f9;
+  --text: #111827; --text-muted: #6b7280;
+  --radius: 10px; --shadow: 0 1px 4px rgba(0,0,0,.08), 0 4px 12px rgba(0,0,0,.06);
+}
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+       background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+
+/* ===== HEADER ===== */
+.header { background: var(--primary); color: #fff; padding: 0 32px;
+          display: flex; align-items: center; justify-content: space-between;
+          height: 60px; position: sticky; top: 0; z-index: 100;
+          box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.header-logo { font-size: 18px; font-weight: 700; letter-spacing: -.3px; }
+.header-logo span { color: #60a5fa; }
+.header-meta { font-size: 12px; color: #93c5fd; text-align: right; }
+
+/* ===== LAYOUT ===== */
+.container { max-width: 1280px; margin: 0 auto; padding: 28px 24px; }
+.section-title { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                 letter-spacing: .08em; color: var(--text-muted); margin-bottom: 14px; }
+
+/* ===== SUMMARY BANNER ===== */
+.banner-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 32px; }
+@media(max-width:900px){ .banner-grid { grid-template-columns: repeat(2,1fr); } }
+.banner-card { background: var(--surface); border-radius: var(--radius);
+               box-shadow: var(--shadow); padding: 22px 24px; border-top: 4px solid var(--grey-bd); }
+.banner-card.green { border-top-color: var(--green); }
+.banner-card.amber { border-top-color: var(--amber); }
+.banner-card.red   { border-top-color: var(--red);   }
+.banner-label { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                letter-spacing: .06em; color: var(--text-muted); margin-bottom: 10px; }
+.banner-value { font-size: 38px; font-weight: 700; line-height: 1; margin-bottom: 6px; }
+.banner-card.green .banner-value { color: var(--green); }
+.banner-card.amber .banner-value { color: var(--amber); }
+.banner-card.red   .banner-value { color: var(--red);   }
+.banner-sub { font-size: 12px; color: var(--text-muted); }
+
+/* ===== DOMAIN CARDS GRID ===== */
+.domain-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 32px; }
+@media(max-width:1100px){ .domain-grid { grid-template-columns: repeat(2,1fr); } }
+@media(max-width:680px){  .domain-grid { grid-template-columns: 1fr; } }
+
+.domain-card { background: var(--surface); border-radius: var(--radius);
+               box-shadow: var(--shadow); overflow: hidden; }
+.domain-header { padding: 16px 20px 14px; display: flex; align-items: center;
+                 justify-content: space-between; border-bottom: 1px solid #f3f4f6; }
+.domain-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.domain-body { padding: 18px 20px; }
+.domain-stat-row { display: flex; justify-content: space-between;
+                   align-items: center; padding: 6px 0;
+                   border-bottom: 1px solid #f9fafb; }
+.domain-stat-row:last-child { border-bottom: none; }
+.domain-stat-label { font-size: 12px; color: var(--text-muted); }
+.domain-stat-value { font-size: 13px; font-weight: 600; }
+
+/* ===== STATUS BADGES ===== */
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+         border-radius: 20px; font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+.status-green  { background: var(--green-bg);  color: var(--green);  border: 1px solid var(--green-bd); }
+.status-green::before  { background: var(--green); }
+.status-amber  { background: var(--amber-bg);  color: var(--amber);  border: 1px solid var(--amber-bd); }
+.status-amber::before  { background: var(--amber); box-shadow: 0 0 0 2px #fef3c7; }
+.status-red    { background: var(--red-bg);    color: var(--red);    border: 1px solid var(--red-bd); }
+.status-red::before    { background: var(--red);   box-shadow: 0 0 0 2px #fee2e2; }
+.status-unknown{ background: var(--grey-bg);   color: var(--grey);   border: 1px solid var(--grey-bd); }
+.status-unknown::before{ background: var(--grey); }
+
+/* ===== SERVER STATUS TABLE ===== */
+.server-table-wrap { background: var(--surface); border-radius: var(--radius);
+                     box-shadow: var(--shadow); overflow: hidden; margin-bottom: 32px; }
+.server-table-header { padding: 16px 24px; border-bottom: 1px solid #f3f4f6;
+                       display: flex; align-items: center; justify-content: space-between; }
+.server-table-title { font-size: 14px; font-weight: 600; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #f8fafc; padding: 11px 16px; text-align: left;
+     font-size: 11px; font-weight: 600; text-transform: uppercase;
+     letter-spacing: .06em; color: var(--text-muted); white-space: nowrap; }
+td { padding: 12px 16px; border-top: 1px solid #f3f4f6;
+     font-size: 13px; vertical-align: middle; }
+tr:hover td { background: #fafafa; }
+.env-badge { font-size: 10px; font-weight: 700; padding: 2px 7px;
+             border-radius: 4px; text-transform: uppercase; letter-spacing: .05em; }
+.env-PROD { background: #dbeafe; color: #1d4ed8; }
+.env-UAT  { background: #e9d5ff; color: #7e22ce; }
+.env-DR   { background: #fce7f3; color: #9d174d; }
+.env-DEV  { background: #d1fae5; color: #065f46; }
+
+/* ===== PROGRESS BAR ===== */
+.progress-bar { height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 3px; transition: width .3s; }
+.progress-fill.green { background: var(--green); }
+.progress-fill.amber { background: var(--amber); }
+.progress-fill.red   { background: var(--red); }
+
+/* ===== ALERT STRIP ===== */
+.alert-strip { border-radius: var(--radius); padding: 14px 20px; margin-bottom: 24px;
+               display: flex; align-items: flex-start; gap: 12px; }
+.alert-strip.red { background: var(--red-bg); border: 1px solid var(--red-bd); }
+.alert-strip.amber { background: var(--amber-bg); border: 1px solid var(--amber-bd); }
+.alert-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+.alert-content { flex: 1; }
+.alert-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.alert-body { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+
+.mono { font-family: 'SF Mono', Consolas, monospace; font-size: 12px; }
+
+/* ===== FOOTER ===== */
+.footer { text-align: center; padding: 24px; font-size: 11px; color: var(--text-muted);
+          border-top: 1px solid #e5e7eb; margin-top: 16px; }
+
+/* ===== DIVIDER ===== */
+.section-gap { margin-bottom: 28px; }
+.no-data { padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="header-logo">{{ logo_text }} <span>Monitor</span></div>
+  <div class="header-meta">
+    <div>Management Dashboard</div>
+    <div>Generated: {{ generated_at }}</div>
+    {% if login_identities %}
+    <div style="margin-top:3px;font-size:11px;color:#bfdbfe">
+      Running as: {{ login_identities | join(', ') }}
+    </div>
+    {% endif %}
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- ======================================================= -->
+  <!-- ENVIRONMENT BANNER                                       -->
+  <!-- ======================================================= -->
+  <div class="section-gap">
+    <div class="section-title">Environment Overview</div>
+    <div class="banner-grid">
+      <div class="banner-card {% if inventory.unreachable_count == 0 %}green{% else %}red{% endif %}">
+        <div class="banner-label">Servers Monitored</div>
+        <div class="banner-value">{{ inventory.total }}</div>
+        <div class="banner-sub">{{ inventory.reachable_count }} reachable · {{ inventory.unreachable_count }} unreachable</div>
+      </div>
+
+      <div class="banner-card {% if backup_non_compliant == 0 %}green{% elif backup_non_compliant <= 2 %}amber{% else %}red{% endif %}">
+        <div class="banner-label">Backup Compliance</div>
+        <div class="banner-value">{{ backup_compliant_pct | round(0) | int }}%</div>
+        <div class="banner-sub">{{ backup_compliant }} of {{ backup_total }} databases backed up</div>
+      </div>
+
+      <div class="banner-card {% if disk_critical == 0 and disk_warning == 0 %}green{% elif disk_critical == 0 %}amber{% else %}red{% endif %}">
+        <div class="banner-label">Disk Alerts</div>
+        <div class="banner-value">{{ disk_critical + disk_warning }}</div>
+        <div class="banner-sub">{{ disk_critical }} critical · {{ disk_warning }} warning volumes</div>
+      </div>
+
+      <div class="banner-card {% if failed_jobs == 0 %}green{% else %}red{% endif %}">
+        <div class="banner-label">Maintenance Jobs</div>
+        <div class="banner-value">{{ failed_jobs }}</div>
+        <div class="banner-sub">failed index maintenance job(s)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- CRITICAL ALERTS                                          -->
+  <!-- ======================================================= -->
+  {% if critical_alerts %}
+  <div class="section-gap">
+    <div class="section-title">Critical Alerts</div>
+    {% for alert in critical_alerts %}
+    <div class="alert-strip {{ alert.severity }}">
+      <div class="alert-icon">{% if alert.severity == 'red' %}🔴{% else %}🟡{% endif %}</div>
+      <div class="alert-content">
+        <div class="alert-title">{{ alert.title }}</div>
+        <div class="alert-body">{{ alert.body }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- ======================================================= -->
+  <!-- DOMAIN SUMMARY CARDS                                     -->
+  <!-- ======================================================= -->
+  <div class="section-gap">
+    <div class="section-title">Domain Summary</div>
+    <div class="domain-grid">
+
+      <!-- BACKUP -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">💾 Backup Compliance</div>
+          <span class="badge {% if backup_non_compliant == 0 %}status-green{% elif backup_non_compliant <= 2 %}status-amber{% else %}status-red{% endif %}">
+            {% if backup_non_compliant == 0 %}Healthy{% elif backup_non_compliant <= 2 %}Warning{% else %}Critical{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Total Databases</span>
+            <span class="domain-stat-value">{{ backup_total }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Backed Up (24h)</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ backup_compliant }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Missing / Overdue</span>
+            <span class="domain-stat-value" style="color:{% if backup_non_compliant > 0 %}var(--red){% else %}var(--green){% endif %}">{{ backup_non_compliant }}</span>
+          </div>
+          <div style="margin-top:14px">
+            <div class="progress-bar">
+              <div class="progress-fill {% if backup_compliant_pct >= 100 %}green{% elif backup_compliant_pct >= 80 %}amber{% else %}red{% endif %}"
+                   style="width:{{ backup_compliant_pct | round(1) }}%"></div>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px">{{ backup_compliant_pct | round(1) }}% compliance</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DISK -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">🖥 Disk Utilisation</div>
+          <span class="badge {% if disk_critical > 0 %}status-red{% elif disk_warning > 0 %}status-amber{% else %}status-green{% endif %}">
+            {% if disk_critical > 0 %}Critical{% elif disk_warning > 0 %}Warning{% else %}Healthy{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Volumes Monitored</span>
+            <span class="domain-stat-value">{{ disk_total }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Critical (&lt;{{ disk_red_threshold }}% free)</span>
+            <span class="domain-stat-value" style="color:{% if disk_critical > 0 %}var(--red){% else %}var(--green){% endif %}">{{ disk_critical }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Warning (&lt;{{ disk_amber_threshold }}% free)</span>
+            <span class="domain-stat-value" style="color:{% if disk_warning > 0 %}var(--amber){% else %}var(--green){% endif %}">{{ disk_warning }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Healthy</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ disk_healthy }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHECKDB -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">🔍 DBCC CHECKDB</div>
+          <span class="badge {% if checkdb_overdue + checkdb_never > 0 %}status-red{% elif checkdb_warning > 0 %}status-amber{% else %}status-green{% endif %}">
+            {% if checkdb_overdue + checkdb_never > 0 %}Critical{% elif checkdb_warning > 0 %}Warning{% else %}Compliant{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Total Databases</span>
+            <span class="domain-stat-value">{{ checkdb_total }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Compliant (within SLA)</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ checkdb_compliant }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Overdue / Never Run</span>
+            <span class="domain-stat-value" style="color:{% if checkdb_overdue + checkdb_never > 0 %}var(--red){% else %}var(--green){% endif %}">{{ checkdb_overdue + checkdb_never }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- LOG SHIPPING -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">🔄 Log Shipping</div>
+          <span class="badge {% if ls_critical > 0 %}status-red{% elif ls_warning > 0 %}status-amber{% elif ls_total == 0 %}status-unknown{% else %}status-green{% endif %}">
+            {% if ls_total == 0 %}Not Configured{% elif ls_critical > 0 %}Critical Lag{% elif ls_warning > 0 %}Elevated Lag{% else %}Healthy{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          {% if ls_total == 0 %}
+            <div class="no-data">No log shipping configured across monitored servers.</div>
+          {% else %}
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Database Pairs</span>
+            <span class="domain-stat-value">{{ ls_total }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Within SLA</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ ls_healthy }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Critical Lag</span>
+            <span class="domain-stat-value" style="color:{% if ls_critical > 0 %}var(--red){% else %}var(--green){% endif %}">{{ ls_critical }}</span>
+          </div>
+          {% if ls_max_lag %}
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Max Lag</span>
+            <span class="domain-stat-value">{{ ls_max_lag }}</span>
+          </div>
+          {% endif %}
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- AG -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">⚡ Always On AG</div>
+          <span class="badge {% if ag_unhealthy > 0 %}status-red{% elif ag_total == 0 %}status-unknown{% else %}status-green{% endif %}">
+            {% if ag_total == 0 %}Not Configured{% elif ag_unhealthy > 0 %}Unhealthy{% else %}Healthy{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          {% if ag_total == 0 %}
+            <div class="no-data">No Availability Groups configured.</div>
+          {% else %}
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Total AGs</span>
+            <span class="domain-stat-value">{{ ag_total }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Healthy Replicas</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ ag_healthy }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Unhealthy Replicas</span>
+            <span class="domain-stat-value" style="color:{% if ag_unhealthy > 0 %}var(--red){% else %}var(--green){% endif %}">{{ ag_unhealthy }}</span>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- MAINTENANCE JOBS -->
+      <div class="domain-card">
+        <div class="domain-header">
+          <div class="domain-title">⚙️ Maintenance Jobs</div>
+          <span class="badge {% if failed_jobs > 0 %}status-red{% elif warning_jobs > 0 %}status-amber{% else %}status-green{% endif %}">
+            {% if failed_jobs > 0 %}Failures Detected{% elif warning_jobs > 0 %}Warnings{% else %}All Succeeded{% endif %}
+          </span>
+        </div>
+        <div class="domain-body">
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Jobs Monitored</span>
+            <span class="domain-stat-value">{{ total_jobs }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Succeeded</span>
+            <span class="domain-stat-value" style="color:var(--green)">{{ succeeded_jobs }}</span>
+          </div>
+          <div class="domain-stat-row">
+            <span class="domain-stat-label">Failed</span>
+            <span class="domain-stat-value" style="color:{% if failed_jobs > 0 %}var(--red){% else %}var(--green){% endif %}">{{ failed_jobs }}</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ======================================================= -->
+  <!-- SERVER STATUS TABLE                                      -->
+  <!-- ======================================================= -->
+  <div class="section-gap">
+    <div class="section-title">Server Status at a Glance</div>
+    <div class="server-table-wrap">
+      <div class="server-table-header">
+        <div class="server-table-title">Monitored Servers</div>
+        <div style="font-size:12px;color:var(--text-muted)">{{ inventory.total }} server(s)</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Server</th>
+            <th>Environment</th>
+            <th>Type</th>
+            <th>Connectivity</th>
+            <th>Backup</th>
+            <th>Disk</th>
+            <th>CHECKDB</th>
+            <th>AG / Log Ship</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in server_status_rows %}
+          <tr>
+            <td><strong>{{ row.server_name }}</strong></td>
+            <td><span class="env-badge env-{{ row.environment }}">{{ row.environment }}</span></td>
+            <td style="color:var(--text-muted)">{{ row.server_type }}</td>
+            <td>
+              <span class="badge {{ 'status-green' if row.reachable else 'status-red' }}">
+                {{ 'Connected' if row.reachable else 'Unreachable' }}
+              </span>
+            </td>
+            <td><span class="badge {{ row.backup_status_class }}">{{ row.backup_status_label }}</span></td>
+            <td><span class="badge {{ row.disk_status_class }}">{{ row.disk_status_label }}</span></td>
+            <td><span class="badge {{ row.checkdb_status_class }}">{{ row.checkdb_status_label }}</span></td>
+            <td><span class="badge {{ row.ha_status_class }}">{{ row.ha_status_label }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+  <!-- ======================================================= -->
+  <!-- LOGIN TRACE TABLE                                        -->
+  <!-- ======================================================= -->
+  <div style="max-width:1280px;margin:0 auto 28px;padding:0 24px">
+    <div class="section-title">Connection Login Trace</div>
+    <div class="server-table-wrap">
+      <div class="server-table-header">
+        <div class="server-table-title">Which account ran this collection</div>
+        <div style="font-size:12px;color:var(--text-muted)">SUSER_SNAME() · HOST_NAME() · APP_NAME()</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Server</th><th>Env</th><th>SQL Login (SUSER_SNAME)</th>
+            <th>Client Host</th><th>App Name</th><th>SPID</th><th>Version</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in server_status_rows %}
+          <tr>
+            <td><strong>{{ row.server_name }}</strong></td>
+            <td><span class="env-badge env-{{ row.environment }}">{{ row.environment }}</span></td>
+            <td class="mono">{% if row.reachable %}{{ row.sql_login or '—' }}{% else %}<span style="color:var(--red)">Unreachable</span>{% endif %}</td>
+            <td class="mono">{{ row.host_name or '—' }}</td>
+            <td class="mono" style="font-size:11px">{{ row.app_name or '—' }}</td>
+            <td>{{ row.spid or '—' }}</td>
+            <td style="font-size:11px;color:var(--text-muted)">{{ row.sql_version or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<div class="footer">
+  {{ company_name }} · SQL Server Monitoring Framework · {{ generated_at }} · Management Dashboard
+</div>
+
+</body>
+</html>

@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ company_name }} — SQL Monitor | DBA Dashboard</title>
+<style>
+/* ===== RESET & BASE ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --green:  #16a34a; --green-bg:  #f0fdf4; --green-bd:  #bbf7d0;
+  --amber:  #d97706; --amber-bg:  #fffbeb; --amber-bd:  #fde68a;
+  --red:    #dc2626; --red-bg:    #fef2f2; --red-bd:    #fecaca;
+  --grey:   #6b7280; --grey-bg:   #f9fafb; --grey-bd:   #e5e7eb;
+  --primary:#1e3a5f; --surface:#ffffff; --bg:#f1f5f9;
+  --text:#111827; --text-muted:#6b7280;
+  --radius:10px; --shadow:0 1px 3px rgba(0,0,0,.07),0 4px 10px rgba(0,0,0,.05);
+}
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+       background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; }
+
+/* ===== HEADER ===== */
+.header { background: var(--primary); color: #fff; padding: 0 32px;
+          display: flex; align-items: center; justify-content: space-between;
+          height: 60px; position: sticky; top: 0; z-index: 100;
+          box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.header-logo { font-size: 18px; font-weight: 700; }
+.header-logo span { color: #60a5fa; }
+.header-meta { font-size: 12px; color: #93c5fd; text-align: right; }
+
+/* ===== NAV TABS ===== */
+.nav-bar { background: var(--surface); border-bottom: 1px solid #e5e7eb;
+           padding: 0 28px; position: sticky; top: 60px; z-index: 90;
+           display: flex; gap: 0; overflow-x: auto; }
+.nav-tab { padding: 14px 18px; font-size: 12px; font-weight: 600;
+           color: var(--text-muted); cursor: pointer; border-bottom: 3px solid transparent;
+           white-space: nowrap; transition: all .15s; user-select: none;
+           text-decoration: none; display: block; }
+.nav-tab:hover  { color: var(--primary); }
+.nav-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+/* ===== LAYOUT ===== */
+.container { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+.section-block { margin-bottom: 28px; }
+.section-title { font-size: 11px; font-weight: 700; text-transform: uppercase;
+                 letter-spacing: .08em; color: var(--text-muted); margin-bottom: 12px; }
+
+/* ===== COLLAPSIBLE PANELS ===== */
+.panel { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+         overflow: hidden; margin-bottom: 16px; }
+.panel-header { padding: 14px 20px; display: flex; align-items: center;
+                justify-content: space-between; cursor: pointer;
+                border-bottom: 1px solid #f3f4f6; user-select: none;
+                transition: background .1s; }
+.panel-header:hover { background: #fafafa; }
+.panel-header-left { display: flex; align-items: center; gap: 10px; }
+.panel-server-name { font-size: 14px; font-weight: 600; }
+.panel-env { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+             text-transform: uppercase; }
+.env-PROD { background:#dbeafe; color:#1d4ed8; }
+.env-UAT  { background:#e9d5ff; color:#7e22ce; }
+.env-DR   { background:#fce7f3; color:#9d174d; }
+.env-DEV  { background:#d1fae5; color:#065f46; }
+.panel-header-right { display: flex; align-items: center; gap: 10px; }
+.chevron { font-size: 12px; color: var(--text-muted); transition: transform .2s; }
+.panel.collapsed .chevron { transform: rotate(-90deg); }
+.panel-body { padding: 0; }
+.panel.collapsed .panel-body { display: none; }
+
+/* ===== TABLES ===== */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #f8fafc; padding: 10px 14px; text-align: left; white-space: nowrap;
+     font-size: 11px; font-weight: 600; text-transform: uppercase;
+     letter-spacing: .06em; color: var(--text-muted); border-bottom: 1px solid #e5e7eb; }
+td { padding: 11px 14px; border-top: 1px solid #f3f4f6;
+     font-size: 12px; vertical-align: middle; }
+tr:hover td { background: #fafafa; }
+.mono { font-family: 'SF Mono', 'Cascadia Code', Consolas, monospace; font-size: 11px; }
+
+/* ===== STATUS BADGES ===== */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px;
+         border-radius: 20px; font-size: 11px; font-weight: 600; letter-spacing: .03em; }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; }
+.status-green  { background:var(--green-bg);  color:var(--green);  border:1px solid var(--green-bd); }
+.status-green::before  { background:var(--green); }
+.status-amber  { background:var(--amber-bg);  color:var(--amber);  border:1px solid var(--amber-bd); }
+.status-amber::before  { background:var(--amber); }
+.status-red    { background:var(--red-bg);    color:var(--red);    border:1px solid var(--red-bd); }
+.status-red::before    { background:var(--red); }
+.status-unknown{ background:var(--grey-bg);   color:var(--grey);   border:1px solid var(--grey-bd); }
+.status-unknown::before{ background:var(--grey); }
+
+/* ===== STAT MINI CARDS ===== */
+.stat-row { display: flex; gap: 12px; padding: 16px 20px;
+            border-bottom: 1px solid #f3f4f6; flex-wrap: wrap; }
+.stat-chip { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px;
+             padding: 8px 14px; display: flex; flex-direction: column; gap: 2px; }
+.stat-chip-label { font-size: 10px; font-weight: 600; text-transform: uppercase;
+                   letter-spacing: .06em; color: var(--text-muted); }
+.stat-chip-value { font-size: 18px; font-weight: 700; line-height: 1.1; }
+.stat-chip-value.green { color: var(--green); }
+.stat-chip-value.amber { color: var(--amber); }
+.stat-chip-value.red   { color: var(--red);   }
+
+/* ===== DISK BAR ===== */
+.disk-bar-wrap { width: 90px; }
+.disk-bar { height: 5px; border-radius: 3px; background: #e5e7eb; overflow: hidden; }
+.disk-fill { height: 100%; border-radius: 3px; }
+.disk-fill.green { background: var(--green); }
+.disk-fill.amber { background: var(--amber); }
+.disk-fill.red   { background: var(--red); }
+
+/* ===== ERROR & EMPTY STATES ===== */
+.error-row { background: var(--red-bg) !important; }
+.error-row td { color: var(--red); }
+.empty-msg { padding: 24px; text-align: center; color: var(--text-muted);
+             font-style: italic; font-size: 12px; }
+.not-configured { padding: 16px 20px; color: var(--text-muted);
+                  font-size: 12px; font-style: italic; }
+
+/* ===== SECTION TABS ===== */
+.domain-section { display: none; }
+.domain-section.active { display: block; }
+
+/* ===== FOOTER ===== */
+.footer { text-align: center; padding: 20px; font-size: 11px;
+          color: var(--text-muted); border-top: 1px solid #e5e7eb; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-logo">{{ logo_text }} <span>Monitor</span></div>
+  <div class="header-meta">
+    <div>DBA Operations Dashboard</div>
+    <div>Generated: {{ generated_at }}</div>
+  </div>
+</header>
+
+<!-- NAV TABS -->
+<nav class="nav-bar">
+  <a class="nav-tab active" onclick="showSection('backup',this)">💾 Backups</a>
+  <a class="nav-tab" onclick="showSection('disk',this)">🖥 Disk</a>
+  <a class="nav-tab" onclick="showSection('checkdb',this)">🔍 CHECKDB</a>
+  <a class="nav-tab" onclick="showSection('jobs',this)">⚙️ Jobs</a>
+  <a class="nav-tab" onclick="showSection('logship',this)">🔄 Log Shipping</a>
+  <a class="nav-tab" onclick="showSection('ag',this)">⚡ Always On AG</a>
+  <a class="nav-tab" onclick="showSection('login',this)">🔐 Login Trace</a>
+</nav>
+
+<div class="container">
+
+  <!-- ============================================================ -->
+  <!-- BACKUP SECTION                                                -->
+  <!-- ============================================================ -->
+  <div id="section-backup" class="domain-section active">
+    <div class="section-block">
+      <div class="section-title">Full Backup Status — All Servers</div>
+
+      {% for server_result in backup_results %}
+      <div class="panel" id="bk-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('bk-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.non_compliant_count == 0 %}status-green{% else %}status-red{% endif %}">
+                {{ server_result.summary.compliant_count }}/{{ server_result.summary.total_databases }} compliant
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.databases %}
+            {% if server_result.summary %}
+            <div class="stat-row">
+              <div class="stat-chip"><div class="stat-chip-label">Total DBs</div><div class="stat-chip-value">{{ server_result.summary.total_databases }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Compliant</div><div class="stat-chip-value green">{{ server_result.summary.compliant_count }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Non-Compliant</div><div class="stat-chip-value {% if server_result.summary.non_compliant_count > 0 %}red{% else %}green{% endif %}">{{ server_result.summary.non_compliant_count }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Compliance %</div><div class="stat-chip-value {% if server_result.summary.compliance_pct >= 100 %}green{% elif server_result.summary.compliance_pct >= 80 %}amber{% else %}red{% endif %}">{{ server_result.summary.compliance_pct | round(0) | int }}%</div></div>
+            </div>
+            {% endif %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>Database</th><th>State</th><th>Recovery Model</th>
+                  <th>Last Full Backup</th><th>Age</th><th>Status</th>
+                </tr></thead>
+                <tbody>
+                  {% for db in server_result.databases %}
+                  <tr>
+                    <td class="mono">{{ db.database_name }}</td>
+                    <td>{{ db.db_state }}</td>
+                    <td>{{ db.recovery_model }}</td>
+                    <td>{{ db.last_backup_display }}</td>
+                    <td>{{ db.age_display }}</td>
+                    <td><span class="badge {{ db.status.css_class }}">{{ db.status.label }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-msg">No databases found on this server.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No backup data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- DISK SECTION                                                  -->
+  <!-- ============================================================ -->
+  <div id="section-disk" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">Disk Volume Utilisation — All Servers</div>
+
+      {% for server_result in disk_results %}
+      <div class="panel" id="dk-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('dk-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.critical_count > 0 %}status-red{% elif server_result.summary.warning_count > 0 %}status-amber{% else %}status-green{% endif %}">
+                {% if server_result.summary.critical_count > 0 %}{{ server_result.summary.critical_count }} Critical{% elif server_result.summary.warning_count > 0 %}{{ server_result.summary.warning_count }} Warning{% else %}All Healthy{% endif %}
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.volumes %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>Drive / Mount Point</th><th>Total</th><th>Used</th>
+                  <th>Free</th><th>Free %</th><th>Usage</th><th>Status</th>
+                </tr></thead>
+                <tbody>
+                  {% for vol in server_result.volumes %}
+                  <tr>
+                    <td class="mono">{{ vol.drive_label }}</td>
+                    <td>{{ vol.total_gb_display }}</td>
+                    <td>{{ vol.used_gb | round(1) }} GB</td>
+                    <td>{{ vol.free_gb_display }}</td>
+                    <td><strong>{{ vol.free_pct_display }}</strong></td>
+                    <td>
+                      <div class="disk-bar-wrap">
+                        <div class="disk-bar">
+                          <div class="disk-fill {{ vol.status.css_class | replace('status-','') }}"
+                               style="width:{{ [vol.used_pct, 100] | min | round(1) }}%"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td><span class="badge {{ vol.status.css_class }}">{{ vol.status.label }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-msg">No volume data found.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No disk data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- CHECKDB SECTION                                               -->
+  <!-- ============================================================ -->
+  <div id="section-checkdb" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">DBCC CHECKDB History — All Servers</div>
+
+      {% for server_result in checkdb_results %}
+      <div class="panel" id="cd-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('cd-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.non_compliant_count > 0 %}status-red{% elif server_result.summary.warning_count > 0 %}status-amber{% else %}status-green{% endif %}">
+                {{ server_result.summary.compliant_count }}/{{ server_result.summary.total_databases }} compliant
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.databases %}
+            {% if server_result.summary %}
+            <div class="stat-row">
+              <div class="stat-chip"><div class="stat-chip-label">Total</div><div class="stat-chip-value">{{ server_result.summary.total_databases }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Compliant</div><div class="stat-chip-value green">{{ server_result.summary.compliant_count }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Warning</div><div class="stat-chip-value {% if server_result.summary.warning_count > 0 %}amber{% else %}green{% endif %}">{{ server_result.summary.warning_count }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Overdue</div><div class="stat-chip-value {% if server_result.summary.overdue_count > 0 %}red{% else %}green{% endif %}">{{ server_result.summary.overdue_count }}</div></div>
+              <div class="stat-chip"><div class="stat-chip-label">Never Run</div><div class="stat-chip-value {% if server_result.summary.never_run_count > 0 %}red{% else %}green{% endif %}">{{ server_result.summary.never_run_count }}</div></div>
+            </div>
+            {% endif %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>Database</th><th>Recovery Model</th>
+                  <th>Last CHECKDB</th><th>Age</th><th>Status</th>
+                </tr></thead>
+                <tbody>
+                  {% for db in server_result.databases %}
+                  <tr>
+                    <td class="mono">{{ db.database_name }}</td>
+                    <td>{{ db.recovery_model }}</td>
+                    <td>{{ db.last_checkdb_display }}</td>
+                    <td>{{ db.age_display }}</td>
+                    <td><span class="badge {{ db.status.css_class }}">{{ db.status.label }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-msg">No databases found on this server.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No CHECKDB data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- INDEX MAINTENANCE JOBS                                        -->
+  <!-- ============================================================ -->
+  <div id="section-jobs" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">Index Maintenance Jobs — All Servers</div>
+
+      {% for server_result in job_results %}
+      <div class="panel" id="jb-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('jb-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.no_jobs_found %}
+              <span class="badge status-unknown">No Jobs Found</span>
+            {% elif server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.failed_count > 0 %}status-red{% elif server_result.summary.warning_count > 0 %}status-amber{% else %}status-green{% endif %}">
+                {% if server_result.summary.failed_count > 0 %}{{ server_result.summary.failed_count }} Failed{% elif server_result.summary.warning_count > 0 %}{{ server_result.summary.warning_count }} Warning{% else %}All OK{% endif %}
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.no_jobs_found %}
+            <div class="not-configured">No index maintenance jobs detected on this server. Ensure jobs match standard naming patterns (IndexOptimize, IndexRebuild, Index Maintenance, etc.).</div>
+          {% else %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>Job Name</th><th>Last Run</th><th>Duration</th>
+                  <th>Outcome</th><th>Status</th><th>Message</th>
+                </tr></thead>
+                <tbody>
+                  {% for job in server_result.jobs %}
+                  <tr>
+                    <td class="mono">{{ job.job_name }}</td>
+                    <td>{{ job.last_run_display }}</td>
+                    <td>{{ job.duration_display }}</td>
+                    <td>{{ job.outcome_label }}</td>
+                    <td><span class="badge {{ job.status.css_class }}">{{ job.status.label }}</span></td>
+                    <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ job.outcome_message }}">{{ job.short_message }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No job data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- LOG SHIPPING SECTION                                          -->
+  <!-- ============================================================ -->
+  <div id="section-logship" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">Log Shipping Lag — All Servers</div>
+
+      {% for server_result in ls_results %}
+      <div class="panel" id="ls-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('ls-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.not_configured %}
+              <span class="badge status-unknown">Not Configured</span>
+            {% elif server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.critical_count > 0 %}status-red{% elif server_result.summary.warning_count > 0 %}status-amber{% else %}status-green{% endif %}">
+                {% if server_result.summary.critical_count > 0 %}Critical Lag{% elif server_result.summary.warning_count > 0 %}Elevated Lag{% else %}Within SLA{% endif %}
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.not_configured %}
+            <div class="not-configured">Log shipping is not configured on this server.</div>
+          {% elif server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.pairs %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>Role</th><th>Database</th><th>Primary Server</th>
+                  <th>Secondary Server</th><th>Last Backup</th>
+                  <th>Last Restored</th><th>Lag</th><th>Status</th>
+                </tr></thead>
+                <tbody>
+                  {% for pair in server_result.pairs %}
+                  <tr>
+                    <td><span class="badge {% if pair.role == 'PRIMARY' %}status-green{% else %}status-unknown{% endif %}">{{ pair.role }}</span></td>
+                    <td class="mono">{{ pair.database_name }}</td>
+                    <td class="mono">{{ pair.primary_server }}</td>
+                    <td class="mono">{{ pair.secondary_server }}</td>
+                    <td>{{ pair.last_backup_display }}</td>
+                    <td>{{ pair.last_restore_display }}</td>
+                    <td><strong>{{ pair.lag_display }}</strong></td>
+                    <td><span class="badge {{ pair.status.css_class }}">{{ pair.status.label }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-msg">No log shipping pairs found.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No log shipping data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- AG SECTION                                                    -->
+  <!-- ============================================================ -->
+  <div id="section-ag" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">Always On Availability Group Health — All Servers</div>
+
+      {% for server_result in ag_results %}
+      <div class="panel" id="ag-{{ loop.index }}">
+        <div class="panel-header" onclick="togglePanel('ag-{{ loop.index }}')">
+          <div class="panel-header-left">
+            <span class="panel-server-name">{{ server_result.server_name }}</span>
+            <span class="panel-env env-{{ server_result.environment }}">{{ server_result.environment }}</span>
+            {% if server_result.not_configured %}
+              <span class="badge status-unknown">Not Configured</span>
+            {% elif server_result.query_error %}
+              <span class="badge status-red">Query Error</span>
+            {% elif server_result.summary %}
+              <span class="badge {% if server_result.summary.unhealthy_replicas > 0 %}status-red{% else %}status-green{% endif %}">
+                {% if server_result.summary.unhealthy_replicas > 0 %}{{ server_result.summary.unhealthy_replicas }} Unhealthy{% else %}All Healthy{% endif %}
+              </span>
+            {% endif %}
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">{{ server_result.collection_time.strftime('%H:%M:%S') }}</span>
+            <span class="chevron">▼</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          {% if server_result.not_configured %}
+            <div class="not-configured">No Availability Groups configured on this server.</div>
+          {% elif server_result.query_error %}
+            <div class="empty-msg">⚠ Query failed: {{ server_result.query_error }}</div>
+          {% elif server_result.replicas %}
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>AG Name</th><th>Replica</th><th>Role</th><th>Mode</th>
+                  <th>Sync Health</th><th>Connected</th>
+                  <th>Send Queue</th><th>Redo Queue</th><th>Lag</th>
+                  <th>DBs Synced</th><th>Overall</th>
+                </tr></thead>
+                <tbody>
+                  {% for replica in server_result.replicas %}
+                  <tr>
+                    <td class="mono">{{ replica.ag_name }}</td>
+                    <td class="mono">{{ replica.replica_name }}</td>
+                    <td><span class="badge {% if replica.is_primary %}status-green{% else %}status-unknown{% endif %}">{{ replica.replica_role }}</span></td>
+                    <td>{{ replica.availability_mode }}</td>
+                    <td><span class="badge {{ replica.sync_health_status.css_class }}">{{ replica.sync_health }}</span></td>
+                    <td>{{ replica.connected_state }}</td>
+                    <td>{{ replica.send_queue_display }}</td>
+                    <td><span class="{{ 'badge ' + replica.redo_queue_status.css_class if replica.redo_queue_mb else '' }}">{{ replica.redo_queue_display }}</span></td>
+                    <td><strong>{{ replica.lag_display }}</strong></td>
+                    <td>{{ replica.synced_db_count }}/{{ replica.database_count }}</td>
+                    <td><span class="badge {{ replica.worst_status.css_class }}">{{ replica.worst_status.label }}</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <!-- Database Detail -->
+            {% for replica in server_result.replicas %}
+              {% if replica.databases %}
+              <div style="padding: 0 0 0 0; border-top: 1px solid #f3f4f6;">
+                <div style="padding: 10px 20px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">
+                  {{ replica.ag_name }} / {{ replica.replica_name }} — Database Detail
+                </div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr>
+                      <th>Database</th><th>Sync State</th><th>Suspended</th>
+                      <th>Send Queue (KB)</th><th>Redo Queue (KB)</th><th>Lag</th>
+                    </tr></thead>
+                    <tbody>
+                      {% for db in replica.databases %}
+                      <tr>
+                        <td class="mono">{{ db.database_name }}</td>
+                        <td><span class="badge {% if db.sync_state == 'SYNCHRONIZED' %}status-green{% elif db.sync_state == 'SYNCHRONIZING' %}status-amber{% else %}status-red{% endif %}">{{ db.sync_state }}</span></td>
+                        <td>{% if db.is_suspended %}<span class="badge status-red">Yes — {{ db.suspend_reason }}</span>{% else %}No{% endif %}</td>
+                        <td>{{ db.send_queue_kb if db.send_queue_kb is not none else '—' }}</td>
+                        <td>{{ db.redo_queue_kb if db.redo_queue_kb is not none else '—' }}</td>
+                        <td>{{ db.lag_display }}</td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              {% endif %}
+            {% endfor %}
+          {% else %}
+            <div class="empty-msg">No replica data found.</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+        <div class="empty-msg">No AG data collected.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+
+  <!-- ============================================================ -->
+  <!-- LOGIN TRACE SECTION                                           -->
+  <!-- ============================================================ -->
+  <div id="section-login" class="domain-section">
+    <div class="section-block">
+      <div class="section-title">Connection Login Trace — Which Account Ran This Collection</div>
+      <div class="panel">
+        <div class="panel-header" style="cursor:default">
+          <div class="panel-header-left">
+            <span class="panel-server-name">Login Identity per Server</span>
+          </div>
+          <div class="panel-header-right">
+            <span style="font-size:11px;color:var(--text-muted)">SUSER_SNAME() · HOST_NAME() · APP_NAME()</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Server</th>
+                  <th>Env</th>
+                  <th>SQL Login<br><span style="font-weight:400;text-transform:none">SUSER_SNAME()</span></th>
+                  <th>Client Host<br><span style="font-weight:400;text-transform:none">HOST_NAME()</span></th>
+                  <th>App Name<br><span style="font-weight:400;text-transform:none">APP_NAME()</span></th>
+                  <th>Target Server<br><span style="font-weight:400;text-transform:none">@@SERVERNAME</span></th>
+                  <th>SPID</th>
+                  <th>SQL Version</th>
+                  <th>Auth</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in login_rows %}
+                <tr>
+                  <td><strong>{{ row.server_name }}</strong></td>
+                  <td><span class="panel-env env-{{ row.environment }}">{{ row.environment }}</span></td>
+                  <td class="mono">
+                    {% if row.reachable %}
+                      {{ row.sql_login or '—' }}
+                    {% else %}
+                      <span class="badge status-red">Unreachable</span>
+                    {% endif %}
+                  </td>
+                  <td class="mono">{{ row.host_name or '—' }}</td>
+                  <td class="mono" style="font-size:11px">{{ row.app_name or '—' }}</td>
+                  <td class="mono">{{ row.server_name_ or '—' }}</td>
+                  <td>{{ row.spid or '—' }}</td>
+                  <td style="font-size:11px;color:var(--text-muted)">{{ row.sql_version or '—' }}</td>
+                  <td>
+                    {% if row.reachable %}
+                      {% if 'NT ' in row.sql_login or '\\' in row.sql_login %}
+                        <span class="badge status-green">Windows</span>
+                      {% elif row.sql_login %}
+                        <span class="badge status-amber">SQL Auth</span>
+                      {% else %}
+                        <span class="badge status-unknown">Unknown</span>
+                      {% endif %}
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div style="padding:12px 20px;font-size:11px;color:var(--text-muted);border-top:1px solid #f3f4f6">
+            <strong>Note:</strong>
+            SUSER_SNAME() returns the SQL Server login name as seen by the server —
+            for Windows auth this is the domain\username of the service account running Python.
+            HOST_NAME() is the machine name where Python executed.
+            This trace is captured during the pre-flight inventory phase for each server independently.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<div class="footer">
+  {{ company_name }} · SQL Server Monitoring Framework · {{ generated_at }} · DBA Dashboard
+</div>
+
+<script>
+function showSection(name, tab) {
+  document.querySelectorAll('.domain-section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('section-' + name).classList.add('active');
+  tab.classList.add('active');
+}
+function togglePanel(id) {
+  const p = document.getElementById(id);
+  p.classList.toggle('collapsed');
+}
+// Collapse all-healthy panels by default to reduce visual noise
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.panel').forEach(panel => {
+    const badge = panel.querySelector('.badge');
+    if (badge && (badge.classList.contains('status-green'))) {
+      // Keep green panels open — collapse only if explicitly triggered
+    }
+  });
+});
+</script>
+</body>
+</html>
